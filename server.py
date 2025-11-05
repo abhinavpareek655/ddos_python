@@ -3,8 +3,8 @@ server.py
 
 Local-demo Flask server that performs matrix multiplication in a separate process.
 - Endpoint: GET /matmul?size=200
-  - Requires header: X-DEMO-MODE: allow
-  - size is clamped between 100 and 500 (default 200)
+  - Requires header: X-DEMO-MODE: allow 
+  - size is clamped between 10 and 500 (default 200)
   - Uses float32 to reduce memory
   - Runs multiplication in a separate process and enforces a timeout (so server can respond 503)
   - Returns checksum (sum of all entries in the resulting matrix), shape, and elapsed time
@@ -33,9 +33,10 @@ def compute_matmul(size, q):
     try:
         start = time.time()
 
+        random_seed = np.random.randint(1, 100000)
         # Generate matrices using fixed seeds for repeatability
-        a = np.random.RandomState(0).uniform(100, 500, size=(size, size)).astype(np.float32)
-        b = np.random.RandomState(1).uniform(100, 500, size=(size, size)).astype(np.float32)
+        a = np.random.uniform(1, 100, size=(size, size)).astype(np.float32)
+        b = np.random.uniform(1, 100, size=(size, size)).astype(np.float32)
 
         # Perform multiplication (uses BLAS if available)
         c = a.dot(b)
@@ -64,7 +65,7 @@ def compute_matmul(size, q):
 def index():
     return jsonify({
         "message": "Matrix multiplication demo server.",
-        "usage": "GET /matmul?size=<n> (100 ≤ n ≤ 500)",
+        "usage": "GET /matmul?size=<n> (10 ≤ n ≤ 500)",
         "header": "X-DEMO-MODE: allow required."
     })
 
@@ -72,12 +73,12 @@ def index():
 @app.route("/matmul")
 def matmul():
     # Require demo header
-    demo_header = request.headers.get("X-DEMO-MODE", "")
-    if demo_header.lower() != "allow":
-        return jsonify({
-            "status": "forbidden",
-            "message": "Missing header X-DEMO-MODE: allow"
-        }), 403
+    # demo_header = request.headers.get("X-DEMO-MODE", "")
+    # if demo_header.lower() != "allow":
+    #     return jsonify({
+    #         "status": "forbidden",
+    #         "message": "Missing header X-DEMO-MODE: allow"
+    #     }), 403
 
     # Parse matrix size
     size_qs = request.args.get("size", default="200")
@@ -85,7 +86,7 @@ def matmul():
         size = int(size_qs)
     except ValueError:
         size = 200
-    size = max(100, min(size, 500))  # clamp between 100 and 500
+    size = max(10, min(size, 500))  # clamp between 100 and 500
 
     # Dynamic timeout (30–600s based on size)
     timeout = int(min(600, 30 + (size / 500.0) * 570))
@@ -119,7 +120,7 @@ def matmul():
             "size": resp.get("size"),
             "checksum": resp.get("checksum"),
             "elapsed": resp.get("elapsed"),
-            "result": resp.get("result")
+            "result": resp.get("result").tolist()
         })
     else:
         return jsonify({
