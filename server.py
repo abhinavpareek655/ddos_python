@@ -2,9 +2,9 @@
 server.py
 
 Local-demo Flask server that performs matrix multiplication in a separate process.
-- Endpoint: GET /matmul?size=10000
+- Endpoint: GET /matmul?size=200
   - Requires header: X-DEMO-MODE: allow
-  - size is clamped between 100 and 10000 (default 2000)
+  - size is clamped between 100 and 500 (default 200)
   - Uses float32 to reduce memory
   - Runs multiplication in a separate process and enforces a timeout (so server can respond 503)
   - Returns checksum (sum of all entries in the resulting matrix), shape, and elapsed time
@@ -34,8 +34,8 @@ def compute_matmul(size, q):
         start = time.time()
 
         # Generate matrices using fixed seeds for repeatability
-        a = np.random.RandomState(0).rand(size, size).astype(np.float32)
-        b = np.random.RandomState(1).rand(size, size).astype(np.float32)
+        a = np.random.RandomState(0).uniform(100, 500, size=(size, size)).astype(np.float32)
+        b = np.random.RandomState(1).uniform(100, 500, size=(size, size)).astype(np.float32)
 
         # Perform multiplication (uses BLAS if available)
         c = a.dot(b)
@@ -44,14 +44,17 @@ def compute_matmul(size, q):
         elapsed = time.time() - start
 
         # Cleanup memory
-        del a, b, c
+        del a, b
 
         q.put({
             "ok": True,
             "checksum": checksum,
             "elapsed": elapsed,
-            "size": size
+            "size": size,
+            "result": c
         })
+
+        del c
     except Exception as e:
         q.put({"ok": False, "error": str(e)})
 
@@ -61,7 +64,7 @@ def compute_matmul(size, q):
 def index():
     return jsonify({
         "message": "Matrix multiplication demo server.",
-        "usage": "GET /matmul?size=<n> (100 ≤ n ≤ 10000)",
+        "usage": "GET /matmul?size=<n> (100 ≤ n ≤ 500)",
         "header": "X-DEMO-MODE: allow required."
     })
 
@@ -77,15 +80,15 @@ def matmul():
         }), 403
 
     # Parse matrix size
-    size_qs = request.args.get("size", default="2000")
+    size_qs = request.args.get("size", default="200")
     try:
         size = int(size_qs)
     except ValueError:
-        size = 2000
-    size = max(100, min(size, 10000))  # clamp between 100 and 10000
+        size = 200
+    size = max(100, min(size, 500))  # clamp between 100 and 500
 
     # Dynamic timeout (30–600s based on size)
-    timeout = int(min(600, 30 + (size / 10000.0) * 570))
+    timeout = int(min(600, 30 + (size / 500.0) * 570))
 
     # Start computation in a separate process
     q = Queue()
@@ -115,7 +118,8 @@ def matmul():
             "status": "ok",
             "size": resp.get("size"),
             "checksum": resp.get("checksum"),
-            "elapsed": resp.get("elapsed")
+            "elapsed": resp.get("elapsed"),
+            "result": resp.get("result")
         })
     else:
         return jsonify({
